@@ -11,7 +11,7 @@
     ],
   },
   "files": [
-    { "path": "Header.h", "target-membership": [ "runner/headers" ] },
+    { "path": "BridgingHeader.h", "target-membership": [ "runner/headers" ] },
     { "path": "target/generated/byteshare_bridgeFFI.h", "target-membership": [ { "build-phase": "runner/headers", "header-role": "public" } ] },
     { "path": "target/generated/byteshare_bridge.swift", "target-membership": [ "runner/compile-sources" ] },
     { "kind": "folder", "path": "runner", "target-membership": [ "runner" ] },
@@ -78,7 +78,7 @@
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
-        "SWIFT_OBJC_BRIDGING_HEADER": "Header.h",
+        "SWIFT_OBJC_BRIDGING_HEADER": "BridgingHeader.h",
         "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
         "SWIFT_VERSION": "5.0",
         "TARGETED_DEVICE_FAMILY": "1,2,7",

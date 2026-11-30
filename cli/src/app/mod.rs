@@ -1,6 +1,6 @@
 mod keyboard;
 
-use crate::storage;
+use crate::storage::{Storage};
 use crate::{Args, Command};
 use byteshare::discovery::{self, Discovery, DiscoveryEvent, DiscoveryHandle};
 use byteshare::http::server::{Server, ServerEvent, ServerHandle}; 
@@ -47,10 +47,11 @@ impl App {
 }
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
-    run_default().await
+    let storage = Storage::new()?;
+    run_default(storage).await
 }
 
-async fn run_default() -> anyhow::Result<()> {
+async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut server = Server::new();
     server.set_port(51234);
     server.run().await?;
