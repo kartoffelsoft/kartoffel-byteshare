@@ -1,6 +1,6 @@
 mod multicast;
 
-use multicast::{Multicast, MulticastEvent, MulticastHandle};
+use multicast::{Multicast, MulticastDescriptor, MulticastEvent, MulticastHandle};
 use serde::{Deserialize, Serialize};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
@@ -17,15 +17,18 @@ const ANNOUNCE_DELAYS: [Duration; 3] = [
     Duration::from_millis(2000),
 ];
 
-pub struct Config {
+#[derive(Clone)]
+pub struct DiscoveryDescriptor {
+    pub alias: String,
     pub group: Ipv4Addr,
     pub group_v6: Option<Ipv6Addr>, 
     pub port: u16,
 }
 
-impl Default for Config {
+impl Default for DiscoveryDescriptor {
     fn default() -> Self {
         Self {
+            alias: "unknown".to_string(),
             group: DEFAULT_MULTICAST_GROUP,
             group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
             port: DEFAULT_PORT,
@@ -40,12 +43,12 @@ pub enum DiscoveryEvent {
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryMessage {
     pub alias: String,
-    pub version: String,
     pub port: u16,
 }
 
 #[derive(Clone)]
 pub struct DiscoveryHandle {
+    descriptor: DiscoveryDescriptor,
     cancel: CancellationToken,
     multicast: Option<MulticastHandle>,
 }
@@ -64,9 +67,8 @@ impl DiscoveryHandle {
                 }
 
                 let message = DiscoveryMessage {
-                        alias: "tmp".to_string(),
-                        version: "tmp".to_string(),
-                        port: 0,
+                    alias: self.descriptor.alias.clone(),
+                    port: self.descriptor.port,
                 };
 
                 let payload = match serde_json::to_vec(&message) {
@@ -84,7 +86,7 @@ impl DiscoveryHandle {
 }
 
 pub struct Discovery {
-    config: Config,
+    descriptor: DiscoveryDescriptor,
 
     cancel: CancellationToken,
     events_rx: Option<mpsc::Receiver<DiscoveryEvent>>,
@@ -92,9 +94,9 @@ pub struct Discovery {
 }
 
 impl Discovery {
-    pub fn new(config: Config) -> Self {
+    pub fn new(descriptor: DiscoveryDescriptor) -> Self {
         Self {
-            config,
+            descriptor,
             cancel: CancellationToken::new(),
             events_rx: None,
             multicast: None,
@@ -105,10 +107,10 @@ impl Discovery {
         let (events_tx, events_rx) = mpsc::channel(64);
         self.events_rx = Some(events_rx);
 
-        let mut multicast = Multicast::new(multicast::Config {
-            group: self.config.group,
-            group_v6: self.config.group_v6,
-            port: self.config.port,
+        let mut multicast = Multicast::new(MulticastDescriptor {
+            group: self.descriptor.group,
+            group_v6: self.descriptor.group_v6,
+            port: self.descriptor.port,
         });
         multicast.run().await?;
         let mut multicast_events = multicast.take_events();
@@ -128,17 +130,17 @@ impl Discovery {
                             match event {
                                 MulticastEvent::Packet {
                                     ip, 
-                                    scope_id, 
-                                    size,
+                                    scope_id,
                                     payload,
                                 } => {
-                                    let message = match serde_json::from_slice::<DiscoveryMessage>(&payload[..size]) {
+                                    let message = match serde_json::from_slice::<DiscoveryMessage>(&payload) {
                                         Ok(message) => message,
                                         Err(err) => {
                                             log::trace!("failed to parse multicast packet: {err:#}");
                                             continue;
                                         }
                                     };
+
                                 }
                                 MulticastEvent::Err => {
 
@@ -157,7 +159,8 @@ impl Discovery {
     }
 
     pub fn handle(&mut self) -> DiscoveryHandle {
-        DiscoveryHandle { 
+        DiscoveryHandle {
+            descriptor: self.descriptor.clone(),
             cancel: self.cancel.clone(),
             multicast: self.multicast.clone(),
         }

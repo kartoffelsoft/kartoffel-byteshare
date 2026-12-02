@@ -7,17 +7,17 @@ use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) struct Config {
-    pub group: Ipv4Addr,
-    pub group_v6: Option<Ipv6Addr>, 
+pub(crate) struct MulticastDescriptor {
+    pub(crate) group: Ipv4Addr,
+    pub(crate) group_v6: Option<Ipv6Addr>, 
     pub(crate) port: u16,
 }
 
+#[derive(Debug)]
 pub(crate) enum MulticastEvent {
     Packet {
         ip: IpAddr,
         scope_id: Option<u32>,
-        size: usize,
         payload: Vec<u8>,
     },
     Err,
@@ -55,7 +55,7 @@ impl MulticastHandle {
 }
 
 pub(crate) struct Multicast {
-    config: Config,
+    descriptor: MulticastDescriptor,
     state: Arc<MulticastState>,
 
     cancel: CancellationToken,
@@ -64,9 +64,9 @@ pub(crate) struct Multicast {
 }
 
 impl Multicast {
-    pub(super) fn new(config: Config) -> Self{
+    pub(super) fn new(descriptor: MulticastDescriptor) -> Self{
         Self {
-            config,
+            descriptor,
             state: Arc::new(MulticastState{
                 sockets: RwLock::new(Vec::new()),
             }),
@@ -81,15 +81,15 @@ impl Multicast {
         self.events_rx = Some(events_rx);
 
         let sockets = bind_sockets(
-            self.config.group,
-            self.config.group_v6,
-            self.config.port,
+            self.descriptor.group,
+            self.descriptor.group_v6,
+            self.descriptor.port,
         )?;
         
         if sockets.is_empty() {
             anyhow::bail!(
                 "no network interface available for multicast on port {}", 
-                self.config.port,
+                self.descriptor.port,
             );
         }
 
@@ -168,14 +168,13 @@ async fn run_socket_receive(
                 SocketAddr::V6(addr) => {
                     let scope_ip = addr.scope_id();
                     if scope_ip == 0 {
-                        return;
+                        continue;
                     }
                     Some(addr.scope_id())
                 },
                 _ => None,
             },
-            size,
-            payload: buffer.clone(),
+            payload: buffer[..size].to_vec(),
         };
 
         if events_tx.send(event).await.is_err() {

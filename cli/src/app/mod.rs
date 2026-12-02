@@ -2,7 +2,7 @@ mod keyboard;
 
 use crate::storage::{Storage};
 use crate::{Args, Command};
-use byteshare::discovery::{self, Discovery, DiscoveryEvent, DiscoveryHandle};
+use byteshare::discovery::{self, Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
 use byteshare::http::server::{Server, ServerEvent, ServerHandle}; 
 use keyboard::{Keyboard, KeyboardEvent, KeyCode, KeyModifiers};
 use std::ops::ControlFlow;
@@ -53,17 +53,19 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
 
 async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut server = Server::new();
-    server.set_port(51234);
+    server.set_port(storage.port);
     server.run().await?;
     let mut server_events = server.take_events();
     
-    let mut discovery = Discovery::new(discovery::Config {
-        ..discovery::Config::default()
+    let mut discovery = Discovery::new(DiscoveryDescriptor {
+        alias: storage.alias.clone(),
+        port: storage.port,
+        ..DiscoveryDescriptor::default()
     });
     discovery.run().await?;
     let mut discovery_events = discovery.take_events();
     
-    let mut keyboard = Keyboard::new();
+    let mut keyboard: Keyboard = Keyboard::new();
     keyboard.run()?;
     let mut keyboard_events = keyboard.take_events();
 
