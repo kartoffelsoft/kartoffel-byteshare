@@ -14,3 +14,4 @@ uuid = { version = "1.29.0", features = ["v4"] }
 crossterm = "0.29.0"
 dirs = "7.0.0"
 gethostname = "1.1.0"
+rand = "0.10.4"

@@ -47,7 +47,12 @@ impl App {
 }
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
-    let storage = Storage::new()?;
+    let mut storage = Storage::new()?;
+
+    if let Some(port) = args.port {
+        storage.port = port
+    }
+
     run_default(storage).await
 }
 
@@ -58,8 +63,10 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut server_events = server.take_events();
     
     let mut discovery = Discovery::new(DiscoveryDescriptor {
+        id: storage.id,
         alias: storage.alias.clone(),
         port: storage.port,
+        fingerprint: storage.fingerprint,
         ..DiscoveryDescriptor::default()
     });
     discovery.run().await?;

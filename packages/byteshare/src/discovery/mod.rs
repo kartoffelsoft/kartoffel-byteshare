@@ -19,19 +19,23 @@ const ANNOUNCE_DELAYS: [Duration; 3] = [
 
 #[derive(Clone)]
 pub struct DiscoveryDescriptor {
+    pub id: u32,
     pub alias: String,
     pub group: Ipv4Addr,
     pub group_v6: Option<Ipv6Addr>, 
     pub port: u16,
+    pub fingerprint: String
 }
 
 impl Default for DiscoveryDescriptor {
     fn default() -> Self {
         Self {
+            id: 0,
             alias: "unknown".to_string(),
             group: DEFAULT_MULTICAST_GROUP,
             group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
             port: DEFAULT_PORT,
+            fingerprint: "0x0000000000".to_string()
         }
     }
 }
@@ -42,8 +46,10 @@ pub enum DiscoveryEvent {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiscoveryMessage {
+    pub id: u32,
     pub alias: String,
     pub port: u16,
+    pub fingerprint: String,
 }
 
 #[derive(Clone)]
@@ -67,8 +73,10 @@ impl DiscoveryHandle {
                 }
 
                 let message = DiscoveryMessage {
+                    id: self.descriptor.id,
                     alias: self.descriptor.alias.clone(),
                     port: self.descriptor.port,
+                    fingerprint: self.descriptor.fingerprint.clone(),
                 };
 
                 let payload = match serde_json::to_vec(&message) {
@@ -116,6 +124,8 @@ impl Discovery {
         let mut multicast_events = multicast.take_events();
         self.multicast = Some(multicast.handle());
 
+        let fingerprint = self.descriptor.fingerprint.clone();
+
         tokio::spawn({
             let cancel = self.cancel.clone();
             let multicast = self.multicast.clone().unwrap();
@@ -141,6 +151,9 @@ impl Discovery {
                                         }
                                     };
 
+                                    if message.fingerprint == fingerprint {
+                                        continue;
+                                    }
                                 }
                                 MulticastEvent::Err => {
 

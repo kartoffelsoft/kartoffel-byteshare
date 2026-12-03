@@ -1,18 +1,29 @@
+use rand::RngExt;
 use std::path::PathBuf;
 
 pub struct Storage {
+    pub id: u32,
     pub alias: String,
     pub port: u16,
+    pub fingerprint: String,
 
     pub config_dir: PathBuf,
     pub download_dir: PathBuf,
+
 }
 
 impl Storage {
     pub fn new() -> anyhow::Result<Self> {
+        let id = rand::rng().random_range(100_000_000..=999_999_999);
+        let alias = default_alias();
+        let port = 51117;
+        let fingerprint = format!("{id:#010X}");
+
         Ok(Self {
-            alias: default_alias(),
-            port: 51117,
+            id,
+            alias,
+            port,
+            fingerprint,
             config_dir: default_config_dir()?,
             download_dir: default_download_dir(),
         })

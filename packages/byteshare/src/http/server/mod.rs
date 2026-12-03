@@ -11,6 +11,8 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+const DEFAULT_PORT: u16 = 51117;
+
 const TCP_KEEPALIVE: socket2::TcpKeepalive = socket2::TcpKeepalive::new()
     .with_time(std::time::Duration::from_secs(60))
     .with_interval(std::time::Duration::from_secs(10));
@@ -49,7 +51,7 @@ impl Server {
             events_tx: events_tx,
             events_rx: Some(events_rx),
             ipv6_available: false,
-            port: 51117,
+            port: DEFAULT_PORT,
         }
     }
 
