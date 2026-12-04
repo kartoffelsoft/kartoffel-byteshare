@@ -1,10 +1,10 @@
 mod keyboard;
 
-use crate::storage::{Storage};
+use crate::storage::Storage;
 use crate::{Args, Command};
 use byteshare::discovery::{self, Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
-use byteshare::http::server::{Server, ServerEvent, ServerHandle}; 
-use keyboard::{Keyboard, KeyboardEvent, KeyCode, KeyModifiers};
+use byteshare::http::server::{Server, ServerEvent, ServerHandle};
+use keyboard::{KeyCode, KeyModifiers, Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
 
 pub enum AppEvent {
@@ -23,7 +23,7 @@ impl App {
         match event {
             AppEvent::Keyboard(event) => {
                 if event.code == KeyCode::Char('c') && event.modifiers.control {
-                    return ControlFlow::Break(())      
+                    return ControlFlow::Break(());
                 }
                 self.handle_keyboard(event).await;
             }
@@ -36,8 +36,7 @@ impl App {
         ControlFlow::Continue(())
     }
 
-    async fn handle_keyboard(&mut self, event: KeyboardEvent) {
-    }
+    async fn handle_keyboard(&mut self, event: KeyboardEvent) {}
 
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
@@ -49,8 +48,12 @@ impl App {
 pub async fn run(args: Args) -> anyhow::Result<()> {
     let mut storage = Storage::new()?;
 
-    if let Some(port) = args.port {
-        storage.port = port
+    if let Some(http_port) = args.http_port {
+        storage.http_port = http_port
+    }
+
+    if let Some(discovery_port) = args.discovery_port {
+        storage.discovery_port = discovery_port
     }
 
     run_default(storage).await
@@ -58,20 +61,20 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
 
 async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut server = Server::new();
-    server.set_port(storage.port);
+    server.set_port(storage.http_port);
     server.run().await?;
     let mut server_events = server.take_events();
-    
+
     let mut discovery = Discovery::new(DiscoveryDescriptor {
         id: storage.id,
         alias: storage.alias.clone(),
-        port: storage.port,
+        port: storage.discovery_port,
         fingerprint: storage.fingerprint,
         ..DiscoveryDescriptor::default()
     });
     discovery.run().await?;
     let mut discovery_events = discovery.take_events();
-    
+
     let mut keyboard: Keyboard = Keyboard::new();
     keyboard.run()?;
     let mut keyboard_events = keyboard.take_events();
@@ -87,7 +90,7 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
             discovery.announce().await;
         }
     });
-    
+
     loop {
         let event = tokio::select! {
             Some(event) = discovery_events.recv() => AppEvent::Discovery(event),

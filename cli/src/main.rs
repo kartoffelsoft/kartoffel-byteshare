@@ -21,9 +21,12 @@ pub struct Args {
     #[arg(long, env = "BYTESHARE_ALIAS")]
     pub alias: Option<String>,
 
-    #[arg(long, env = "BYTESHARE_PORT")]
-    pub port: Option<u16>,
-    
+    #[arg(long, env = "BYTESHARE_HTTP_PORT")]
+    pub http_port: Option<u16>,
+
+    #[arg(long, env = "BYTESHARE_DISCOVERY_PORT")]
+    pub discovery_port: Option<u16>,
+
     #[arg(long, env = "BYTESHARE_DESTINATION")]
     pub destination: Option<PathBuf>,
 
@@ -32,7 +35,7 @@ pub struct Args {
 }
 
 const HELP_SECTIONS: &str = "";
-                             
+
 fn main() -> anyhow::Result<()> {
     println!("Hello, world!");
     let args = Args::parse();

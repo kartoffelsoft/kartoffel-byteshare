@@ -22,9 +22,9 @@ pub struct DiscoveryDescriptor {
     pub id: u32,
     pub alias: String,
     pub group: Ipv4Addr,
-    pub group_v6: Option<Ipv6Addr>, 
+    pub group_v6: Option<Ipv6Addr>,
     pub port: u16,
-    pub fingerprint: String
+    pub fingerprint: String,
 }
 
 impl Default for DiscoveryDescriptor {
@@ -35,13 +35,12 @@ impl Default for DiscoveryDescriptor {
             group: DEFAULT_MULTICAST_GROUP,
             group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
             port: DEFAULT_PORT,
-            fingerprint: "0x0000000000".to_string()
+            fingerprint: "0x0000000000".to_string(),
         }
     }
 }
 
-pub enum DiscoveryEvent {
-}
+pub enum DiscoveryEvent {}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,7 +138,7 @@ impl Discovery {
 
                             match event {
                                 MulticastEvent::Packet {
-                                    ip, 
+                                    ip,
                                     scope_id,
                                     payload,
                                 } => {
@@ -182,5 +181,4 @@ impl Discovery {
     pub fn take_events(&mut self) -> mpsc::Receiver<DiscoveryEvent> {
         self.events_rx.take().expect("events_rx already taken")
     }
-
 }
