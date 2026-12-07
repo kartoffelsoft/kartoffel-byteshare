@@ -1,8 +1,9 @@
 mod multicast;
 
+use crate::http::client::Client;
 use multicast::{Multicast, MulticastDescriptor, MulticastEvent, MulticastHandle};
 use serde::{Deserialize, Serialize};
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -153,6 +154,11 @@ impl Discovery {
                                     if message.fingerprint == fingerprint {
                                         continue;
                                     }
+
+                                    tokio::spawn(serve_discovery_message(
+                                        ip,
+                                        scope_id,
+                                    ));
                                 }
                                 MulticastEvent::Err => {
 
@@ -181,4 +187,19 @@ impl Discovery {
     pub fn take_events(&mut self) -> mpsc::Receiver<DiscoveryEvent> {
         self.events_rx.take().expect("events_rx already taken")
     }
+}
+
+async fn serve_discovery_message(ip: IpAddr, scope_id: Option<u32>) {
+    let host = match scope_id {
+        Some(scope_id) => format!("{ip}%{scope_id}"),
+        None => ip.to_string(),
+    };
+
+    let client = match Client::new() {
+        Ok(client) => client,
+        Err(err) => {
+            log::error!("failed to create a client {host}");
+            return;
+        }
+    };
 }
