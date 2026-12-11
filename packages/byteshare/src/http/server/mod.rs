@@ -1,12 +1,12 @@
 use bytes::Bytes;
 use http_body_util::BodyExt;
-use http_body_util::combinators::BoxBody;
 use http_body_util::Full;
+use http_body_util::combinators::BoxBody;
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
-use tokio::sync::{mpsc, Mutex, oneshot};
+use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -18,7 +18,7 @@ const TCP_KEEPALIVE: socket2::TcpKeepalive = socket2::TcpKeepalive::new()
     .with_interval(std::time::Duration::from_secs(10));
 
 pub enum ServerEvent {
-    Register
+    Register,
 }
 
 pub struct ServerHandle {
@@ -33,7 +33,7 @@ impl ServerHandle {
 
 pub struct Server {
     task: Mutex<Option<JoinHandle<()>>>,
-    
+
     cancel: CancellationToken,
     events_tx: mpsc::Sender<ServerEvent>,
     events_rx: Option<mpsc::Receiver<ServerEvent>>,
@@ -66,7 +66,7 @@ impl Server {
         let port = ipv4_listener.local_addr()?.port();
 
         let ipv6_socket_addr = SocketAddr::new(Ipv6Addr::UNSPECIFIED.into(), port);
-        let ipv6_listener =  {
+        let ipv6_listener = {
             let result = (|| -> anyhow::Result<tokio::net::TcpListener> {
                 let socket = socket2::Socket::new(
                     socket2::Domain::IPV6,
@@ -78,15 +78,13 @@ impl Server {
                 socket.set_nonblocking(true)?;
                 socket.bind(&ipv6_socket_addr.into())?;
                 socket.listen(1024)?;
-                
+
                 Ok(tokio::net::TcpListener::from_std(socket.into())?)
             })();
 
             match result {
                 Ok(listener) => Some(listener),
-                Err(_) => {
-                    None
-                }
+                Err(_) => None,
             }
         };
 
@@ -113,21 +111,19 @@ impl Server {
 
     pub fn handle(self) -> ServerHandle {
         ServerHandle {
-            cancel: self.cancel.clone()
+            cancel: self.cancel.clone(),
         }
     }
 
     pub fn take_events(&mut self) -> mpsc::Receiver<ServerEvent> {
-        self.events_rx
-            .take()
-            .expect("events_rx already taken")
+        self.events_rx.take().expect("events_rx already taken")
     }
 }
 
 async fn run_server(
     listener: tokio::net::TcpListener,
     cancel: CancellationToken,
-    tracker: TaskTracker
+    tracker: TaskTracker,
 ) -> anyhow::Result<()> {
     loop {
         let conn = tokio::select! {
@@ -161,10 +157,7 @@ async fn run_server(
     Ok(())
 }
 
-async fn serve_connection(
-    tcp_stream: tokio::net::TcpStream,
-    remote_addr: SocketAddr,
-) {
+async fn serve_connection(tcp_stream: tokio::net::TcpStream, remote_addr: SocketAddr) {
     if let Err(err) = serve_http(tcp_stream).await {
         println!("failed to serve connection");
     }
@@ -174,14 +167,14 @@ async fn serve_http(tcp_stream: tokio::net::TcpStream) -> hyper::Result<()> {
     hyper::server::conn::http1::Builder::new()
         .serve_connection(
             TokioIo::new(tcp_stream),
-            hyper::service::service_fn(move |mut req: Request<Incoming>| {
-                serve_request(req)
-            }),
+            hyper::service::service_fn(move |mut req: Request<Incoming>| serve_request(req)),
         )
         .await
 }
 
-async fn serve_request(req: Request<Incoming>) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
+async fn serve_request(
+    req: Request<Incoming>,
+) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
     let result: Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> = async {
         match (req.method(), req.uri().path()) {
             (&Method::GET, "/ping") => {
@@ -202,13 +195,14 @@ async fn serve_request(req: Request<Incoming>) -> Result<Response<BoxBody<Bytes,
                 let mut response: Response<BoxBody<Bytes, hyper::Error>> = Response::new(
                     Full::new(Bytes::new())
                         .map_err(|never| match never {})
-                    .boxed()
+                        .boxed(),
                 );
                 *response.status_mut() = StatusCode::NOT_FOUND;
                 Ok(response)
             }
         }
-    }.await;
+    }
+    .await;
 
     Ok(result.unwrap_or_else(|err| {
         let body = Full::new(Bytes::from("Internal Server Error"))

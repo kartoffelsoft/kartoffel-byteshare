@@ -1,9 +1,11 @@
 mod multicast;
 
 use crate::http::client::Client;
+use crate::http::client::models::RegisterData;
 use multicast::{Multicast, MulticastDescriptor, MulticastEvent, MulticastHandle};
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -54,7 +56,7 @@ pub struct DiscoveryMessage {
 
 #[derive(Clone)]
 pub struct DiscoveryHandle {
-    descriptor: DiscoveryDescriptor,
+    descriptor: Arc<DiscoveryDescriptor>,
     cancel: CancellationToken,
     multicast: Option<MulticastHandle>,
 }
@@ -94,7 +96,7 @@ impl DiscoveryHandle {
 }
 
 pub struct Discovery {
-    descriptor: DiscoveryDescriptor,
+    descriptor: Arc<DiscoveryDescriptor>,
 
     cancel: CancellationToken,
     events_rx: Option<mpsc::Receiver<DiscoveryEvent>>,
@@ -104,7 +106,7 @@ pub struct Discovery {
 impl Discovery {
     pub fn new(descriptor: DiscoveryDescriptor) -> Self {
         Self {
-            descriptor,
+            descriptor: Arc::new(descriptor),
             cancel: CancellationToken::new(),
             events_rx: None,
             multicast: None,
@@ -127,8 +129,10 @@ impl Discovery {
         let fingerprint = self.descriptor.fingerprint.clone();
 
         tokio::spawn({
+            let descriptor = self.descriptor.clone();
             let cancel = self.cancel.clone();
             let multicast = self.multicast.clone().unwrap();
+
             async move {
                 loop {
                     tokio::select! {
@@ -155,9 +159,16 @@ impl Discovery {
                                         continue;
                                     }
 
+                                    // let ip_str = match scope_id {
+                                    //     Some(scope_id) => format!("{ip}%{scope_id}"),
+                                    //     None => ip.to_string(),
+                                    // };
+
                                     tokio::spawn(serve_discovery_message(
                                         ip,
                                         scope_id,
+                                        message,
+                                        descriptor.clone(),
                                     ));
                                 }
                                 MulticastEvent::Err => {
@@ -189,17 +200,25 @@ impl Discovery {
     }
 }
 
-async fn serve_discovery_message(ip: IpAddr, scope_id: Option<u32>) {
-    let host = match scope_id {
-        Some(scope_id) => format!("{ip}%{scope_id}"),
-        None => ip.to_string(),
-    };
-
+async fn serve_discovery_message(
+    ip: IpAddr,
+    scope_id: Option<u32>,
+    message: DiscoveryMessage,
+    descriptor: Arc<DiscoveryDescriptor>,
+) {
     let client = match Client::new() {
         Ok(client) => client,
         Err(err) => {
-            log::error!("failed to create a client {host}");
+            log::error!("failed to create a client: {err}");
             return;
         }
     };
+
+    let data = RegisterData {
+        id: descriptor.id,
+        alias: descriptor.alias.clone(),
+        fingerprint: descriptor.fingerprint.clone(),
+    };
+
+    client.register(ip, scope_id, message.port, &data).await;
 }
