@@ -12,7 +12,7 @@ use hyper_util::rt::TokioIo;
 use models::{RegisterData, RegisterResponse};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -310,7 +310,7 @@ async fn register(
         scope_id: client_desc.scope_id,
         data: data,
     }) {
-        log::trace!("failed to process register message: {err:#}");
+        tracing::trace!("failed to process register message: {err:#}");
     }
 
     let empty = Full::new(Bytes::new())

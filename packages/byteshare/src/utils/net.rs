@@ -11,11 +11,11 @@ pub(crate) struct NetIntfV6 {
 }
 
 pub(crate) struct NetIntfs {
-    pub(crate) v4:Vec<NetIntfV4>,
-    pub(crate) v6:Vec<NetIntfV6>,
+    pub(crate) v4: Vec<NetIntfV4>,
+    pub(crate) v6: Vec<NetIntfV6>,
 }
 
- pub(crate) fn find_net_interfaces() -> std::io::Result<NetIntfs> {
+pub(crate) fn find_net_interfaces() -> std::io::Result<NetIntfs> {
     struct Intf {
         name: String,
         index: Option<u32>,
@@ -38,7 +38,7 @@ pub(crate) struct NetIntfs {
                 name: addr.name.clone(),
                 index: addr.index,
                 addresses: vec![addr.ip()],
-            })
+            }),
         }
     }
 
@@ -57,7 +57,7 @@ pub(crate) struct NetIntfs {
                 }),
                 IpAddr::V6(_) => is_v6 = true,
             }
-        }    
+        }
 
         if is_v6 {
             match intf.index {
@@ -66,11 +66,11 @@ pub(crate) struct NetIntfs {
                     index,
                 }),
                 None => {
-                    log::trace!("Interface {} has no index", intf.name)
-                },
+                    tracing::trace!("Interface {} has no index", intf.name)
+                }
             }
         }
     }
 
     Ok(result)
- }
+}

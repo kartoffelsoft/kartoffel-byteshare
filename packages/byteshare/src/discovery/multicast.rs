@@ -1,15 +1,15 @@
-use crate::utils::net::{find_net_interfaces};
+use crate::utils::net::find_net_interfaces;
 use socket2::{Domain, Protocol, Socket, Type};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 use std::sync::Arc;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, Mutex, RwLock};
+use tokio::sync::{Mutex, RwLock, mpsc};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) struct MulticastDescriptor {
     pub(crate) group: Ipv4Addr,
-    pub(crate) group_v6: Option<Ipv6Addr>, 
+    pub(crate) group_v6: Option<Ipv6Addr>,
     pub(crate) port: u16,
 }
 
@@ -42,9 +42,9 @@ pub(crate) struct MulticastHandle {
 impl MulticastHandle {
     pub(crate) async fn send(&self, payload: &Vec<u8>) {
         let sockets = self.state.sockets.read().await.clone();
-        for MulticastSocket { addr, socket} in sockets {
+        for MulticastSocket { addr, socket } in sockets {
             if let Err(err) = socket.send_to(&payload, addr).await {
-                log::trace!("failed to send multicast to {addr}: {err:#}");
+                tracing::trace!("failed to send multicast to {addr}: {err:#}");
             }
         }
     }
@@ -64,10 +64,10 @@ pub(crate) struct Multicast {
 }
 
 impl Multicast {
-    pub(super) fn new(descriptor: MulticastDescriptor) -> Self{
+    pub(super) fn new(descriptor: MulticastDescriptor) -> Self {
         Self {
             descriptor,
-            state: Arc::new(MulticastState{
+            state: Arc::new(MulticastState {
                 sockets: RwLock::new(Vec::new()),
             }),
             cancel: CancellationToken::new(),
@@ -85,10 +85,10 @@ impl Multicast {
             self.descriptor.group_v6,
             self.descriptor.port,
         )?;
-        
+
         if sockets.is_empty() {
             anyhow::bail!(
-                "no network interface available for multicast on port {}", 
+                "no network interface available for multicast on port {}",
                 self.descriptor.port,
             );
         }
@@ -111,7 +111,7 @@ impl Multicast {
                     _ = async { while tasks.join_next().await.is_some() {} } => {
                     }
                 }
-                
+
                 tasks.abort_all();
             }
         });
@@ -153,9 +153,9 @@ async fn run_socket_receive(
             }
             Err(err) => {
                 error_count += 1;
-                log::trace!("cound not receive message on interface: {err:#}");
+                tracing::trace!("cound not receive message on interface: {err:#}");
                 if error_count >= 10 {
-                    log::trace!("too many errors. give up");
+                    tracing::trace!("too many errors. give up");
                     return;
                 }
                 continue;
@@ -171,14 +171,14 @@ async fn run_socket_receive(
                         continue;
                     }
                     Some(addr.scope_id())
-                },
+                }
                 _ => None,
             },
             payload: buffer[..size].to_vec(),
         };
 
         if events_tx.send(event).await.is_err() {
-            log::trace!("failed to send mutlicast event");
+            tracing::trace!("failed to send mutlicast event");
             return;
         }
     }
@@ -186,7 +186,7 @@ async fn run_socket_receive(
 
 fn bind_sockets(
     group: Ipv4Addr,
-    group_v6: Option<Ipv6Addr>, 
+    group_v6: Option<Ipv6Addr>,
     port: u16,
 ) -> anyhow::Result<Vec<MulticastSocket>> {
     let intfs = find_net_interfaces()?;
@@ -195,9 +195,9 @@ fn bind_sockets(
     for intf in intfs.v4 {
         match bind_socket_v4(group, port, intf.address) {
             Ok(socket) => {
-                log::trace!(
-                    "succeed binding multicast socket (interface: {} ({}), group: {group}, port: {port}", 
-                    intf.name, 
+                tracing::trace!(
+                    "succeed binding multicast socket (interface: {} ({}), group: {group}, port: {port}",
+                    intf.name,
                     intf.address,
                 );
                 result.push(MulticastSocket {
@@ -206,9 +206,9 @@ fn bind_sockets(
                 });
             }
             Err(err) => {
-                log::trace!(
+                tracing::trace!(
                     "failed to binding multicast socket (interface: {} ({}), group: {group}, port: {port}): {err:#}",
-                    intf.name, 
+                    intf.name,
                     intf.address,
                 )
             }
@@ -222,9 +222,9 @@ fn bind_sockets(
     for intf in intfs.v6 {
         match bind_socket_v6(group_v6, port, intf.index) {
             Ok(socket) => {
-                log::trace!(
-                    "succeed binding multicast socket (interface: {} ({}), group: {group}, port: {port}", 
-                    intf.name, 
+                tracing::trace!(
+                    "succeed binding multicast socket (interface: {} ({}), group: {group}, port: {port}",
+                    intf.name,
                     intf.index,
                 );
                 result.push(MulticastSocket {
@@ -233,23 +233,19 @@ fn bind_sockets(
                 });
             }
             Err(err) => {
-                log::trace!(
+                tracing::trace!(
                     "failed to binding multicast socket (interface: {} ({}), group: {group}, port: {port}): {err:#}",
-                    intf.name, 
+                    intf.name,
                     intf.index,
                 )
             }
         }
     }
-    
+
     Ok(result)
 }
 
-fn bind_socket_v4(
-    group: Ipv4Addr, 
-    port: u16, 
-    interface: Ipv4Addr
-) -> anyhow::Result<UdpSocket> {
+fn bind_socket_v4(group: Ipv4Addr, port: u16, interface: Ipv4Addr) -> anyhow::Result<UdpSocket> {
     let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
     socket.set_reuse_address(true)?;
     #[cfg(all(unix, not(any(target_os = "solaris", target_os = "illumos"))))]
@@ -263,11 +259,7 @@ fn bind_socket_v4(
     Ok(UdpSocket::from_std(socket.into())?)
 }
 
-fn bind_socket_v6(
-    group: Ipv6Addr,
-    port: u16, 
-    interface: u32,
-) -> anyhow::Result<UdpSocket> {
+fn bind_socket_v6(group: Ipv6Addr, port: u16, interface: u32) -> anyhow::Result<UdpSocket> {
     let socket = Socket::new(Domain::IPV6, Type::DGRAM, Some(Protocol::UDP))?;
     socket.set_only_v6(true)?;
     socket.set_reuse_address(true)?;

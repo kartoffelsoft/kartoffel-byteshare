@@ -1,4 +1,5 @@
 mod app;
+mod log;
 mod storage;
 
 use clap::{Parser, Subcommand};
@@ -37,7 +38,9 @@ pub struct Args {
 const HELP_SECTIONS: &str = "";
 
 fn main() -> anyhow::Result<()> {
-    println!("Hello, world!");
+    log::new()?;
+    tracing::info!("Start byteshare-cli...");
+
     let args = Args::parse();
     tokio::runtime::Runtime::new()?.block_on(app::run(args))
 }

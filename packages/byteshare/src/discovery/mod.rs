@@ -84,7 +84,7 @@ impl DiscoveryHandle {
                 let payload = match serde_json::to_vec(&message) {
                     Ok(payload) => payload,
                     Err(err) => {
-                        log::error!("failed to serialize multicast message: {err:#}");
+                        tracing::error!("failed to serialize multicast message: {err:#}");
                         return;
                     }
                 };
@@ -150,7 +150,7 @@ impl Discovery {
                                     let message = match serde_json::from_slice::<DiscoveryMessage>(&payload) {
                                         Ok(message) => message,
                                         Err(err) => {
-                                            log::trace!("failed to parse multicast packet: {err:#}");
+                                            tracing::trace!("failed to parse multicast packet: {err:#}");
                                             continue;
                                         }
                                     };
@@ -209,7 +209,7 @@ async fn serve_discovery_message(
     let client = match Client::new() {
         Ok(client) => client,
         Err(err) => {
-            log::error!("failed to create a client: {err}");
+            tracing::error!("failed to create a client: {err}");
             return;
         }
     };
