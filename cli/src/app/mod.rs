@@ -3,7 +3,7 @@ mod keyboard;
 use crate::storage::Storage;
 use crate::{Args, Command};
 use byteshare::discovery::{self, Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
-use byteshare::http::server::{Server, ServerEvent, ServerHandle};
+use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandle};
 use keyboard::{KeyCode, KeyModifiers, Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
 
@@ -40,7 +40,7 @@ impl App {
 
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
-            ServerEvent::Register => {}
+            ServerEvent::Register { ip, scope_id, data } => {}
         }
     }
 }
@@ -60,8 +60,11 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
 }
 
 async fn run_default(storage: Storage) -> anyhow::Result<()> {
-    let mut server = Server::new();
-    server.set_port(storage.http_port);
+    let mut server = Server::new(ServerDescriptor {
+        alias: storage.alias.clone(),
+        port: storage.http_port,
+        fingerprint: storage.fingerprint.clone(),
+    });
     server.run().await?;
     let mut server_events = server.take_events();
 

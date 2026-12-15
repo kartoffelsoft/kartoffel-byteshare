@@ -1,24 +1,32 @@
+mod error;
+mod models;
+
 use bytes::Bytes;
+use error::ServerError;
 use http_body_util::BodyExt;
 use http_body_util::Full;
 use http_body_util::combinators::BoxBody;
 use hyper::body::Incoming;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
+use models::{RegisterData, RegisterResponse};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::Arc;
 use tokio::sync::{Mutex, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
-
-const DEFAULT_PORT: u16 = 51117;
 
 const TCP_KEEPALIVE: socket2::TcpKeepalive = socket2::TcpKeepalive::new()
     .with_time(std::time::Duration::from_secs(60))
     .with_interval(std::time::Duration::from_secs(10));
 
 pub enum ServerEvent {
-    Register,
+    Register {
+        ip: IpAddr,
+        scope_id: Option<u32>,
+        data: RegisterData,
+    },
 }
 
 pub struct ServerHandle {
@@ -31,36 +39,49 @@ impl ServerHandle {
     }
 }
 
+#[derive(Clone)]
+pub struct ServerDescriptor {
+    pub alias: String,
+    pub port: u16,
+    pub fingerprint: String,
+}
+
+#[derive(Clone)]
+pub struct ClientDescriptor {
+    pub ip: IpAddr,
+    pub scope_id: Option<u32>,
+}
+
+pub struct ServerState {}
+
 pub struct Server {
-    task: Mutex<Option<JoinHandle<()>>>,
+    descriptor: Arc<ServerDescriptor>,
+    state: Arc<ServerState>,
 
     cancel: CancellationToken,
     events_tx: mpsc::Sender<ServerEvent>,
     events_rx: Option<mpsc::Receiver<ServerEvent>>,
     ipv6_available: bool,
-    port: u16,
+    task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Server {
-    pub fn new() -> Self {
+    pub fn new(descriptor: ServerDescriptor) -> Self {
         let (events_tx, events_rx) = mpsc::channel(16);
 
         Self {
-            task: Mutex::new(None),
+            descriptor: Arc::new(descriptor),
+            state: Arc::new(ServerState {}),
             cancel: CancellationToken::new(),
             events_tx: events_tx,
             events_rx: Some(events_rx),
             ipv6_available: false,
-            port: DEFAULT_PORT,
+            task: Mutex::new(None),
         }
     }
 
-    pub fn set_port(&mut self, port: u16) {
-        self.port = port;
-    }
-
     pub async fn run(&mut self) -> anyhow::Result<()> {
-        let ipv4_socket_addr = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), self.port);
+        let ipv4_socket_addr = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), self.descriptor.port);
         let ipv4_listener = tokio::net::TcpListener::bind(ipv4_socket_addr).await?;
 
         let port = ipv4_listener.local_addr()?.port();
@@ -95,9 +116,18 @@ impl Server {
         let task = tokio::spawn({
             let cancel = self.cancel.clone();
             let tracker = tracker.clone();
+            let descriptor = self.descriptor.clone();
+            let event_tx = self.events_tx.clone();
+
             async move {
                 tokio::select! {
-                    result = run_server(ipv4_listener, cancel.clone(), tracker) => {
+                    result = run_server(
+                        ipv4_listener,
+                        cancel.clone(),
+                        tracker,
+                        descriptor.clone(),
+                        event_tx.clone(),
+                    ) => {
 
                     }
                 }
@@ -124,6 +154,8 @@ async fn run_server(
     listener: tokio::net::TcpListener,
     cancel: CancellationToken,
     tracker: TaskTracker,
+    server_desc: Arc<ServerDescriptor>,
+    events_tx: mpsc::Sender<ServerEvent>,
 ) -> anyhow::Result<()> {
     loop {
         let conn = tokio::select! {
@@ -145,10 +177,12 @@ async fn run_server(
         };
 
         let cancel = cancel.clone();
+        let server_desc = server_desc.clone();
+        let events_tx = events_tx.clone();
 
         tracker.spawn(async move {
             tokio::select! {
-                _ = serve_connection(conn.0, conn.1) => {}
+                _ = serve_connection(conn.0, conn.1, server_desc, events_tx) => {}
                 _ = cancel.cancelled() => {}
             }
         });
@@ -157,48 +191,93 @@ async fn run_server(
     Ok(())
 }
 
-async fn serve_connection(tcp_stream: tokio::net::TcpStream, remote_addr: SocketAddr) {
-    if let Err(err) = serve_http(tcp_stream).await {
+async fn serve_connection(
+    tcp_stream: tokio::net::TcpStream,
+    remote_addr: SocketAddr,
+    server_desc: Arc<ServerDescriptor>,
+    events_tx: mpsc::Sender<ServerEvent>,
+) {
+    let client_desc = ClientDescriptor {
+        ip: remote_addr.ip(),
+        scope_id: match remote_addr {
+            SocketAddr::V6(remote_addr) if remote_addr.scope_id() != 0 => {
+                Some(remote_addr.scope_id())
+            }
+            _ => None,
+        },
+    };
+
+    if let Err(err) = serve_http(tcp_stream, (*server_desc).clone(), client_desc, events_tx).await {
         println!("failed to serve connection");
     }
 }
 
-async fn serve_http(tcp_stream: tokio::net::TcpStream) -> hyper::Result<()> {
+async fn serve_http(
+    tcp_stream: tokio::net::TcpStream,
+    server_desc: ServerDescriptor,
+    client_desc: ClientDescriptor,
+    events_tx: mpsc::Sender<ServerEvent>,
+) -> hyper::Result<()> {
     hyper::server::conn::http1::Builder::new()
         .serve_connection(
             TokioIo::new(tcp_stream),
-            hyper::service::service_fn(move |mut req: Request<Incoming>| serve_request(req)),
+            hyper::service::service_fn(move |mut req: Request<Incoming>| {
+                req.extensions_mut()
+                    .insert::<ServerDescriptor>(server_desc.clone());
+                req.extensions_mut()
+                    .insert::<ClientDescriptor>(client_desc.clone());
+                req.extensions_mut()
+                    .insert::<mpsc::Sender<ServerEvent>>(events_tx.clone());
+                serve_request(req)
+            }),
         )
         .await
 }
 
 async fn serve_request(
-    req: Request<Incoming>,
-) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
-    let result: Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> = async {
+    mut req: Request<Incoming>,
+) -> Result<Response<BoxBody<Bytes, std::io::Error>>, ServerError> {
+    let Some(server_desc) = req.extensions_mut().remove::<ServerDescriptor>() else {
+        return Err(ServerError::Http(
+            StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+            "".to_string(),
+        ));
+    };
+
+    let Some(client_desc) = req.extensions_mut().remove::<ClientDescriptor>() else {
+        return Err(ServerError::Http(
+            StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+            "".to_string(),
+        ));
+    };
+
+    let Some(events_tx) = req.extensions_mut().remove::<mpsc::Sender<ServerEvent>>() else {
+        return Err(ServerError::Http(
+            StatusCode::INTERNAL_SERVER_ERROR.as_u16(),
+            "".to_string(),
+        ));
+    };
+
+    let result: Result<Response<BoxBody<Bytes, std::io::Error>>, ServerError> = async {
         match (req.method(), req.uri().path()) {
             (&Method::GET, "/ping") => {
                 let body = Full::new(Bytes::from("pong"))
-                    .map_err(|never| match never {})
+                    .map_err(std::io::Error::other)
                     .boxed();
 
                 Ok(Response::new(body))
             }
             (&Method::POST, "/api/register") => {
-                let body = Full::new(Bytes::from("pong"))
-                    .map_err(|never| match never {})
-                    .boxed();
-
-                Ok(Response::new(body))
+                Ok(register(req.into_body(), server_desc, client_desc, events_tx).await?)
             }
             _ => {
-                let mut response: Response<BoxBody<Bytes, hyper::Error>> = Response::new(
+                let mut res: Response<BoxBody<Bytes, std::io::Error>> = Response::new(
                     Full::new(Bytes::new())
-                        .map_err(|never| match never {})
+                        .map_err(std::io::Error::other)
                         .boxed(),
                 );
-                *response.status_mut() = StatusCode::NOT_FOUND;
-                Ok(response)
+                *res.status_mut() = StatusCode::NOT_FOUND;
+                Ok(res)
             }
         }
     }
@@ -206,7 +285,7 @@ async fn serve_request(
 
     Ok(result.unwrap_or_else(|err| {
         let body = Full::new(Bytes::from("Internal Server Error"))
-            .map_err(|never| match never {})
+            .map_err(std::io::Error::other)
             .boxed();
 
         Response::builder()
@@ -214,4 +293,47 @@ async fn serve_request(
             .body(body)
             .unwrap()
     }))
+}
+
+async fn register(
+    body: Incoming,
+    server_desc: ServerDescriptor,
+    client_desc: ClientDescriptor,
+    event_tx: mpsc::Sender<ServerEvent>,
+) -> Result<Response<BoxBody<Bytes, std::io::Error>>, ServerError> {
+    let bytes = body.collect().await?.to_bytes();
+    let data = serde_json::from_slice::<RegisterData>(&bytes)
+        .map_err(|err| ServerError::Http(StatusCode::BAD_REQUEST.as_u16(), err.to_string()))?;
+
+    if let Err(err) = event_tx.try_send(ServerEvent::Register {
+        ip: client_desc.ip,
+        scope_id: client_desc.scope_id,
+        data: data,
+    }) {
+        log::trace!("failed to process register message: {err:#}");
+    }
+
+    let empty = Full::new(Bytes::new())
+        .map_err(std::io::Error::other)
+        .boxed();
+
+    let mut res = Response::new(empty);
+
+    *res.status_mut() = StatusCode::OK;
+    res.headers_mut().insert(
+        hyper::header::CONTENT_TYPE,
+        hyper::header::HeaderValue::from_static("application/json"),
+    );
+
+    *res.body_mut() = Full::new(Bytes::from(
+        serde_json::to_string(&RegisterResponse {
+            alias: server_desc.alias,
+            fingerprint: server_desc.fingerprint,
+        })
+        .unwrap_or_else(|_| "{}".to_string()),
+    ))
+    .map_err(std::io::Error::other)
+    .boxed();
+
+    Ok(res)
 }
