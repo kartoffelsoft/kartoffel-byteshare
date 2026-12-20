@@ -1,4 +1,5 @@
 mod keyboard;
+mod ui;
 
 use crate::storage::Storage;
 use crate::{Args, Command};
@@ -6,6 +7,7 @@ use byteshare::discovery::{self, Discovery, DiscoveryDescriptor, DiscoveryEvent,
 use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandle};
 use keyboard::{KeyCode, KeyModifiers, Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
+use ui::{LogCategory, Ui};
 
 pub enum AppEvent {
     Discovery(DiscoveryEvent),
@@ -16,6 +18,7 @@ pub enum AppEvent {
 struct App {
     server: ServerHandle,
     discovery: DiscoveryHandle,
+    ui: Ui,
 }
 
 impl App {
@@ -40,7 +43,17 @@ impl App {
 
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
-            ServerEvent::Register { ip, scope_id, data } => {}
+            ServerEvent::Register { ip, scope_id, data } => {
+                let ip_str = match scope_id {
+                    Some(scope_id) => format!("{}/{}", ip, scope_id),
+                    None => format!("{}", ip),
+                };
+
+                self.ui.log(
+                    LogCategory::Discovery,
+                    &format!("{} ({ip_str})", &data.alias),
+                );
+            }
         }
     }
 }
@@ -85,6 +98,7 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut app = App {
         server: server.handle(),
         discovery: discovery.handle(),
+        ui: Ui::new(),
     };
 
     tokio::spawn({
@@ -93,6 +107,8 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
             discovery.announce().await;
         }
     });
+
+    app.ui.print("Welcome");
 
     loop {
         let event = tokio::select! {
