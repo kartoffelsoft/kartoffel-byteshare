@@ -3,7 +3,7 @@ mod ui;
 
 use crate::storage::Storage;
 use crate::{Args, Command};
-use byteshare::discovery::{self, Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
+use byteshare::discovery::{Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
 use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandle};
 use keyboard::{KeyCode, KeyModifiers, Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
@@ -18,6 +18,7 @@ pub enum AppEvent {
 struct App {
     server: ServerHandle,
     discovery: DiscoveryHandle,
+    storage: Storage,
     ui: Ui,
 }
 
@@ -44,6 +45,17 @@ impl App {
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
             ServerEvent::Register { ip, scope_id, data } => {
+                self.discovery
+                    .register_device(
+                        ip,
+                        scope_id,
+                        data.port,
+                        data.id,
+                        data.alias.clone(),
+                        data.fingerprint.clone(),
+                    )
+                    .await;
+
                 let ip_str = match scope_id {
                     Some(scope_id) => format!("{}/{}", ip, scope_id),
                     None => format!("{}", ip),
@@ -85,7 +97,7 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
         id: storage.id,
         alias: storage.alias.clone(),
         port: storage.discovery_port,
-        fingerprint: storage.fingerprint,
+        fingerprint: storage.fingerprint.clone(),
         ..DiscoveryDescriptor::default()
     });
     discovery.run().await?;
@@ -98,6 +110,7 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut app = App {
         server: server.handle(),
         discovery: discovery.handle(),
+        storage,
         ui: Ui::new(),
     };
 
@@ -108,7 +121,7 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
         }
     });
 
-    app.ui.print("Welcome");
+    app.ui.print(&format_system_info(&app.storage));
 
     loop {
         let event = tokio::select! {
@@ -127,4 +140,11 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     app.discovery.stop();
 
     Ok(())
+}
+
+fn format_system_info(storage: &Storage) -> String {
+    format!(
+        concat!("ByteShare CLI\n", "Alias: {}\n", "Port: {}\n",),
+        storage.alias, storage.http_port,
+    )
 }

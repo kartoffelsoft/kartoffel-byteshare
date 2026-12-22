@@ -4,8 +4,9 @@ use crate::http::client::Client;
 use crate::http::client::models::RegisterData;
 use multicast::{Multicast, MulticastDescriptor, MulticastEvent, MulticastHandle};
 use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -58,6 +59,7 @@ pub struct DiscoveryMessage {
 pub struct DiscoveryHandle {
     descriptor: Arc<DiscoveryDescriptor>,
     cancel: CancellationToken,
+    devices: Arc<Mutex<Vec<Device>>>,
     multicast: Option<MulticastHandle>,
 }
 
@@ -93,12 +95,52 @@ impl DiscoveryHandle {
             }
         }
     }
+
+    pub async fn register_device(
+        &self,
+        ip: IpAddr,
+        scope_id: Option<u32>,
+        port: u16,
+        id: u32,
+        alias: String,
+        fingerprint: String,
+    ) {
+        let mut devices = self.devices.lock().unwrap();
+        match devices
+            .iter_mut()
+            .find(|device| device.fingerprint == fingerprint)
+        {
+            Some(device) => {
+                let mut seen = HashSet::new();
+                device
+                    .channels
+                    .retain(|channel, _| seen.insert((channel.ip, channel.scope_id)));
+                device
+                    .channels
+                    .insert(Channel { ip, scope_id, port }, ChannelStatus::Available);
+            }
+            None => {
+                let device = Device {
+                    id,
+                    alias: alias,
+                    fingerprint: fingerprint,
+                    channels: HashMap::from([(
+                        Channel { ip, scope_id, port },
+                        ChannelStatus::Available,
+                    )]),
+                };
+                devices.push(device.clone());
+                // DiscoveryEvent
+            }
+        }
+    }
 }
 
 pub struct Discovery {
     descriptor: Arc<DiscoveryDescriptor>,
 
     cancel: CancellationToken,
+    devices: Arc<Mutex<Vec<Device>>>,
     events_rx: Option<mpsc::Receiver<DiscoveryEvent>>,
     multicast: Option<MulticastHandle>,
 }
@@ -108,6 +150,7 @@ impl Discovery {
         Self {
             descriptor: Arc::new(descriptor),
             cancel: CancellationToken::new(),
+            devices: Arc::new(Mutex::new(Vec::new())),
             events_rx: None,
             multicast: None,
         }
@@ -191,6 +234,7 @@ impl Discovery {
         DiscoveryHandle {
             descriptor: self.descriptor.clone(),
             cancel: self.cancel.clone(),
+            devices: self.devices.clone(),
             multicast: self.multicast.clone(),
         }
     }
@@ -198,6 +242,27 @@ impl Discovery {
     pub fn take_events(&mut self) -> mpsc::Receiver<DiscoveryEvent> {
         self.events_rx.take().expect("events_rx already taken")
     }
+}
+
+#[derive(Clone)]
+struct Device {
+    id: u32,
+    alias: String,
+    fingerprint: String,
+    channels: HashMap<Channel, ChannelStatus>,
+}
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+struct Channel {
+    ip: IpAddr,
+    scope_id: Option<u32>,
+    port: u16,
+}
+
+#[derive(Clone)]
+pub enum ChannelStatus {
+    Available,
+    NotReachable,
 }
 
 async fn serve_discovery_message(
@@ -217,6 +282,7 @@ async fn serve_discovery_message(
     let data = RegisterData {
         id: descriptor.id,
         alias: descriptor.alias.clone(),
+        port: descriptor.port,
         fingerprint: descriptor.fingerprint.clone(),
     };
 
