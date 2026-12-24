@@ -3,7 +3,7 @@
 pub struct RegisterData {
     pub id: u32,
     pub alias: String,
-    pub port: u16,
+    pub http_port: u16,
     pub fingerprint: String,
 }
 

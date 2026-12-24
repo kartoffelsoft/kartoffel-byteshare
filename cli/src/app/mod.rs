@@ -69,7 +69,7 @@ impl App {
                     .register_device(
                         ip,
                         scope_id,
-                        data.port,
+                        data.http_port,
                         data.id,
                         data.alias.clone(),
                         data.fingerprint.clone(),
@@ -95,8 +95,8 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
         storage.http_port = http_port
     }
 
-    if let Some(discovery_port) = args.discovery_port {
-        storage.discovery_port = discovery_port
+    if let Some(multicast_port) = args.multicast_port {
+        storage.multicast_port = multicast_port
     }
 
     run_default(storage).await
@@ -114,7 +114,8 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut discovery = Discovery::new(DiscoveryDescriptor {
         id: storage.id,
         alias: storage.alias.clone(),
-        port: storage.discovery_port,
+        http_port: storage.http_port,
+        multicast_port: storage.multicast_port,
         fingerprint: storage.fingerprint.clone(),
         ..DiscoveryDescriptor::default()
     });
@@ -166,9 +167,10 @@ fn format_system_info(storage: &Storage) -> String {
             "ByteShare CLI\n",
             "ID: {}\n",
             "Alias: {}\n",
-            "Port: {}\n",
+            "HTTP port: {}\n",
+            "Multicast port: {}\n",
             "Fingerprint: {}\n"
         ),
-        storage.id, storage.alias, storage.http_port, storage.fingerprint,
+        storage.id, storage.alias, storage.http_port, storage.multicast_port, storage.fingerprint,
     )
 }

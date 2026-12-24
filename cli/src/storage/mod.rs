@@ -5,7 +5,7 @@ pub struct Storage {
     pub id: u32,
     pub alias: String,
     pub http_port: u16,
-    pub discovery_port: u16,
+    pub multicast_port: u16,
     pub fingerprint: String,
 
     pub config_dir: PathBuf,
@@ -17,14 +17,14 @@ impl Storage {
         let id = rand::rng().random_range(100_000_000..=999_999_999);
         let alias = default_alias();
         let http_port = 51117;
-        let discovery_port = 51117;
+        let multicast_port = 51117;
         let fingerprint = format!("{id:#010X}");
 
         Ok(Self {
             id,
             alias,
             http_port,
-            discovery_port,
+            multicast_port,
             fingerprint,
             config_dir: default_config_dir()?,
             download_dir: default_download_dir(),

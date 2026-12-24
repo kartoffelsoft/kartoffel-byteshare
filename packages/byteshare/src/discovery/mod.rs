@@ -13,7 +13,8 @@ use tokio_util::sync::CancellationToken;
 
 const DEFAULT_MULTICAST_GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 11);
 const DEFAULT_MULTICAST_GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff12, 0, 0, 0, 0, 0, 0xfd3a, 0xe420);
-const DEFAULT_PORT: u16 = 51117;
+const DEFAULT_MULTICAST_PORT: u16 = 51117;
+const DEFAULT_HTTP_PORT: u16 = 51117;
 
 const ANNOUNCE_DELAYS: [Duration; 3] = [
     Duration::from_millis(100),
@@ -27,7 +28,8 @@ pub struct DiscoveryDescriptor {
     pub alias: String,
     pub group: Ipv4Addr,
     pub group_v6: Option<Ipv6Addr>,
-    pub port: u16,
+    pub http_port: u16,
+    pub multicast_port: u16,
     pub fingerprint: String,
 }
 
@@ -38,7 +40,8 @@ impl Default for DiscoveryDescriptor {
             alias: "unknown".to_string(),
             group: DEFAULT_MULTICAST_GROUP,
             group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
-            port: DEFAULT_PORT,
+            http_port: DEFAULT_HTTP_PORT,
+            multicast_port: DEFAULT_MULTICAST_PORT,
             fingerprint: "0x0000000000".to_string(),
         }
     }
@@ -57,7 +60,7 @@ pub enum DiscoveryEvent {
 pub struct DiscoveryMessage {
     pub id: u32,
     pub alias: String,
-    pub port: u16,
+    pub http_port: u16,
     pub fingerprint: String,
 }
 
@@ -86,7 +89,7 @@ impl DiscoveryHandle {
                 let message = DiscoveryMessage {
                     id: self.descriptor.id,
                     alias: self.descriptor.alias.clone(),
-                    port: self.descriptor.port,
+                    http_port: self.descriptor.http_port,
                     fingerprint: self.descriptor.fingerprint.clone(),
                 };
 
@@ -183,7 +186,7 @@ impl Discovery {
         let mut multicast = Multicast::new(MulticastDescriptor {
             group: self.descriptor.group,
             group_v6: self.descriptor.group_v6,
-            port: self.descriptor.port,
+            port: self.descriptor.multicast_port,
         });
         multicast.run().await?;
         let mut multicast_events = multicast.take_events();
@@ -221,11 +224,6 @@ impl Discovery {
                                     if message.fingerprint == fingerprint {
                                         continue;
                                     }
-
-                                    // let ip_str = match scope_id {
-                                    //     Some(scope_id) => format!("{ip}%{scope_id}"),
-                                    //     None => ip.to_string(),
-                                    // };
 
                                     tokio::spawn(serve_discovery_message(
                                         ip,
@@ -303,9 +301,11 @@ async fn serve_discovery_message(
     let data = RegisterData {
         id: descriptor.id,
         alias: descriptor.alias.clone(),
-        port: descriptor.port,
+        http_port: descriptor.http_port,
         fingerprint: descriptor.fingerprint.clone(),
     };
 
-    client.register(ip, scope_id, message.port, &data).await;
+    client
+        .register(ip, scope_id, message.http_port, &data)
+        .await;
 }

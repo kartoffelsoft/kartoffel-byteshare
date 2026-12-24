@@ -28,8 +28,11 @@ pub struct Args {
     #[arg(long, env = "BYTESHARE_HTTP_PORT")]
     pub http_port: Option<u16>,
 
-    #[arg(long, env = "BYTESHARE_DISCOVERY_PORT")]
-    pub discovery_port: Option<u16>,
+    #[arg(long, env = "BYTESHARE_MULTICAST_PORT")]
+    pub multicast_port: Option<u16>,
+
+    #[arg(long, env = "BYTESHARE_LOG")]
+    pub log: Option<String>,
 
     #[arg(long, env = "BYTESHARE_DESTINATION")]
     pub destination: Option<PathBuf>,
@@ -41,9 +44,10 @@ pub struct Args {
 const HELP_SECTIONS: &str = "";
 
 fn main() -> anyhow::Result<()> {
-    log::new()?;
+    let args = Args::parse();
+
+    log::new(args.log.as_deref())?;
     tracing::info!("Start byteshare-cli...");
 
-    let args = Args::parse();
     tokio::runtime::Runtime::new()?.block_on(app::run(args))
 }
