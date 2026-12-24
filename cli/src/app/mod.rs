@@ -25,6 +25,9 @@ struct App {
 impl App {
     async fn dispatch(&mut self, event: AppEvent) -> ControlFlow<()> {
         match event {
+            AppEvent::Discovery(event) => {
+                self.handle_discovery(event).await;
+            }
             AppEvent::Keyboard(event) => {
                 if event.code == KeyCode::Char('c') && event.modifiers.control {
                     return ControlFlow::Break(());
@@ -40,11 +43,28 @@ impl App {
         ControlFlow::Continue(())
     }
 
+    async fn handle_discovery(&mut self, event: DiscoveryEvent) {
+        match event {
+            DiscoveryEvent::Found {
+                alias,
+                fingerprint,
+                ip_str,
+            } => {
+                self.ui
+                    .log(LogCategory::Discovery, &format!("{} ({ip_str})", &alias));
+            }
+        }
+    }
+
     async fn handle_keyboard(&mut self, event: KeyboardEvent) {}
 
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
             ServerEvent::Register { ip, scope_id, data } => {
+                // if self.storage.fingerprint == data.fingerprint {
+                //     return;
+                // }
+
                 self.discovery
                     .register_device(
                         ip,
@@ -55,16 +75,6 @@ impl App {
                         data.fingerprint.clone(),
                     )
                     .await;
-
-                let ip_str = match scope_id {
-                    Some(scope_id) => format!("{}/{}", ip, scope_id),
-                    None => format!("{}", ip),
-                };
-
-                self.ui.log(
-                    LogCategory::Discovery,
-                    &format!("{} ({ip_str})", &data.alias),
-                );
             }
         }
     }
@@ -72,6 +82,14 @@ impl App {
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
     let mut storage = Storage::new()?;
+
+    if let Some(id) = args.id {
+        storage.id = id
+    }
+
+    if let Some(alias) = args.alias {
+        storage.alias = alias
+    }
 
     if let Some(http_port) = args.http_port {
         storage.http_port = http_port
@@ -144,7 +162,13 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
 
 fn format_system_info(storage: &Storage) -> String {
     format!(
-        concat!("ByteShare CLI\n", "Alias: {}\n", "Port: {}\n",),
-        storage.alias, storage.http_port,
+        concat!(
+            "ByteShare CLI\n",
+            "ID: {}\n",
+            "Alias: {}\n",
+            "Port: {}\n",
+            "Fingerprint: {}\n"
+        ),
+        storage.id, storage.alias, storage.http_port, storage.fingerprint,
     )
 }

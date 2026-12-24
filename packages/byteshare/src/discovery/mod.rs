@@ -44,7 +44,13 @@ impl Default for DiscoveryDescriptor {
     }
 }
 
-pub enum DiscoveryEvent {}
+pub enum DiscoveryEvent {
+    Found {
+        alias: String,
+        fingerprint: String,
+        ip_str: String,
+    },
+}
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -60,6 +66,7 @@ pub struct DiscoveryHandle {
     descriptor: Arc<DiscoveryDescriptor>,
     cancel: CancellationToken,
     devices: Arc<Mutex<Vec<Device>>>,
+    events_tx: mpsc::Sender<DiscoveryEvent>,
     multicast: Option<MulticastHandle>,
 }
 
@@ -122,15 +129,27 @@ impl DiscoveryHandle {
             None => {
                 let device = Device {
                     id,
-                    alias: alias,
-                    fingerprint: fingerprint,
+                    alias: alias.clone(),
+                    fingerprint: fingerprint.clone(),
                     channels: HashMap::from([(
                         Channel { ip, scope_id, port },
                         ChannelStatus::Available,
                     )]),
                 };
                 devices.push(device.clone());
-                // DiscoveryEvent
+
+                let ip_str = match scope_id {
+                    Some(scope_id) => format!("{}/{}", ip, scope_id),
+                    None => format!("{}", ip),
+                };
+                let event = DiscoveryEvent::Found {
+                    alias,
+                    fingerprint,
+                    ip_str,
+                };
+                if let Err(err) = self.events_tx.try_send(event) {
+                    tracing::error!("failed to send a discovery event: {err}")
+                }
             }
         }
     }
@@ -142,24 +161,25 @@ pub struct Discovery {
     cancel: CancellationToken,
     devices: Arc<Mutex<Vec<Device>>>,
     events_rx: Option<mpsc::Receiver<DiscoveryEvent>>,
+    events_tx: mpsc::Sender<DiscoveryEvent>,
     multicast: Option<MulticastHandle>,
 }
 
 impl Discovery {
     pub fn new(descriptor: DiscoveryDescriptor) -> Self {
+        let (events_tx, events_rx) = mpsc::channel(64);
+
         Self {
             descriptor: Arc::new(descriptor),
             cancel: CancellationToken::new(),
             devices: Arc::new(Mutex::new(Vec::new())),
-            events_rx: None,
+            events_rx: Some(events_rx),
+            events_tx: events_tx,
             multicast: None,
         }
     }
 
     pub async fn run(&mut self) -> anyhow::Result<()> {
-        let (events_tx, events_rx) = mpsc::channel(64);
-        self.events_rx = Some(events_rx);
-
         let mut multicast = Multicast::new(MulticastDescriptor {
             group: self.descriptor.group,
             group_v6: self.descriptor.group_v6,
@@ -235,6 +255,7 @@ impl Discovery {
             descriptor: self.descriptor.clone(),
             cancel: self.cancel.clone(),
             devices: self.devices.clone(),
+            events_tx: self.events_tx.clone(),
             multicast: self.multicast.clone(),
         }
     }

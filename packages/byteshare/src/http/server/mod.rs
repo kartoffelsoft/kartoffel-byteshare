@@ -59,8 +59,8 @@ pub struct Server {
     state: Arc<ServerState>,
 
     cancel: CancellationToken,
-    events_tx: mpsc::Sender<ServerEvent>,
     events_rx: Option<mpsc::Receiver<ServerEvent>>,
+    events_tx: mpsc::Sender<ServerEvent>,
     ipv6_available: bool,
     task: Mutex<Option<JoinHandle<()>>>,
 }
@@ -73,8 +73,8 @@ impl Server {
             descriptor: Arc::new(descriptor),
             state: Arc::new(ServerState {}),
             cancel: CancellationToken::new(),
-            events_tx: events_tx,
             events_rx: Some(events_rx),
+            events_tx: events_tx,
             ipv6_available: false,
             task: Mutex::new(None),
         }
@@ -208,7 +208,7 @@ async fn serve_connection(
     };
 
     if let Err(err) = serve_http(tcp_stream, (*server_desc).clone(), client_desc, events_tx).await {
-        println!("failed to serve connection");
+        tracing::error!("failed to serve connection: {err}");
     }
 }
 

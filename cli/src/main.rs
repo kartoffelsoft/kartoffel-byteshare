@@ -19,6 +19,9 @@ pub enum Command {
 #[derive(Parser)]
 #[command(name = "byte-share-cli", version, about, after_help = HELP_SECTIONS)]
 pub struct Args {
+    #[arg(long, env = "BYTESHARE_ID")]
+    pub id: Option<u32>,
+
     #[arg(long, env = "BYTESHARE_ALIAS")]
     pub alias: Option<String>,
 
