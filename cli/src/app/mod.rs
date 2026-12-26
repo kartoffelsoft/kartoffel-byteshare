@@ -1,3 +1,4 @@
+mod key;
 mod keyboard;
 mod ui;
 
@@ -5,7 +6,8 @@ use crate::storage::Storage;
 use crate::{Args, Command};
 use byteshare::discovery::{Discovery, DiscoveryDescriptor, DiscoveryEvent, DiscoveryHandle};
 use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandle};
-use keyboard::{KeyCode, KeyModifiers, Keyboard, KeyboardEvent};
+use key::{Key, KeyCode};
+use keyboard::{Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
 use ui::{LogCategory, Ui};
 
@@ -29,7 +31,7 @@ impl App {
                 self.handle_discovery(event).await;
             }
             AppEvent::Keyboard(event) => {
-                if event.code == KeyCode::Char('c') && event.modifiers.control {
+                if event.key.code == KeyCode::Char('c') && event.key.modifiers.control {
                     return ControlFlow::Break(());
                 }
                 self.handle_keyboard(event).await;
@@ -37,7 +39,6 @@ impl App {
             AppEvent::Server(event) => {
                 self.handle_server(event).await;
             }
-            _ => {}
         }
 
         ControlFlow::Continue(())
@@ -56,14 +57,28 @@ impl App {
         }
     }
 
-    async fn handle_keyboard(&mut self, event: KeyboardEvent) {}
+    async fn handle_keyboard(&mut self, event: KeyboardEvent) {
+        if self.ui.is_screen_active() {
+            self.ui.on_key(event.key);
+            return;
+        }
+
+        let KeyCode::Char(c) = event.key.code else {
+            return;
+        };
+
+        match c.to_ascii_uppercase() {
+            'D' => self.ui.open_device_list(),
+            _ => {}
+        }
+    }
 
     async fn handle_server(&mut self, event: ServerEvent) {
         match event {
             ServerEvent::Register { ip, scope_id, data } => {
-                // if self.storage.fingerprint == data.fingerprint {
-                //     return;
-                // }
+                if self.storage.fingerprint == data.fingerprint {
+                    return;
+                }
 
                 self.discovery
                     .register_device(

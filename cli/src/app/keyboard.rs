@@ -1,23 +1,8 @@
+use crate::app::key::{Key, KeyCode, KeyModifiers};
 use tokio::sync::mpsc;
 
 pub(super) struct KeyboardEvent {
-    pub code: KeyCode, 
-    pub modifiers: KeyModifiers,
-}
-
-#[derive(PartialEq)]
-pub(super) enum KeyCode {
-    Char(char),
-    Backspace,
-    Enter,
-    Esc,
-    Other,
-}
-
-pub(super) struct KeyModifiers {
-    pub shift: bool,
-    pub control: bool,
-    pub alt: bool,
+    pub key: Key,
 }
 
 pub(super) struct Keyboard {
@@ -26,9 +11,7 @@ pub(super) struct Keyboard {
 
 impl Keyboard {
     pub(super) fn new() -> Self {
-        Self {
-            events_rx: None,
-        }
+        Self { events_rx: None }
     }
 
     pub fn run(&mut self) -> anyhow::Result<()> {
@@ -36,7 +19,7 @@ impl Keyboard {
         self.events_rx = Some(events_rx);
 
         crossterm::terminal::enable_raw_mode()?;
-        
+
         std::thread::spawn({
             use crossterm::event;
 
@@ -58,12 +41,17 @@ impl Keyboard {
                                 alt: key.modifiers.contains(event::KeyModifiers::ALT),
                             };
 
-                            if events_tx.blocking_send(KeyboardEvent{ code, modifiers }).is_err() {
+                            if events_tx
+                                .blocking_send(KeyboardEvent {
+                                    key: Key { code, modifiers },
+                                })
+                                .is_err()
+                            {
                                 return;
                             }
                         }
                         Ok(_) => {}
-                        Err(_) => return
+                        Err(_) => return,
                     }
                 }
             }
@@ -73,9 +61,7 @@ impl Keyboard {
     }
 
     pub(super) fn take_events(&mut self) -> mpsc::Receiver<KeyboardEvent> {
-        self.events_rx
-            .take()
-            .expect("events_rx already taken")
+        self.events_rx.take().expect("events_rx already taken")
     }
 }
 
