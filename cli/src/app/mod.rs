@@ -9,7 +9,9 @@ use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandl
 use key::{Key, KeyCode};
 use keyboard::{Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
-use ui::{LogCategory, Ui};
+use ui::Ui;
+use ui::models::device::DeviceViewData;
+use ui::models::log::LogCategory;
 
 pub enum AppEvent {
     Discovery(DiscoveryEvent),
@@ -68,7 +70,20 @@ impl App {
         };
 
         match c.to_ascii_uppercase() {
-            'D' => self.ui.open_device_list(),
+            'D' => {
+                let items = self
+                    .discovery
+                    .devices()
+                    .iter()
+                    .map(|device| DeviceViewData {
+                        id: device.id,
+                        alias: device.alias.clone(),
+                        ip_str: "".to_string(),
+                        fingerprint: device.fingerprint.clone(),
+                    })
+                    .collect();
+                self.ui.open_device_list(items);
+            }
             _ => {}
         }
     }

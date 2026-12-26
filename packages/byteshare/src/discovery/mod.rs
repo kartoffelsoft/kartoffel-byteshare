@@ -2,11 +2,12 @@ mod multicast;
 
 use crate::http::client::Client;
 use crate::http::client::models::RegisterData;
+use crate::models::device::{Channel, ChannelStatus, Device};
 use multicast::{Multicast, MulticastDescriptor, MulticastEvent, MulticastHandle};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -76,6 +77,10 @@ pub struct DiscoveryHandle {
 impl DiscoveryHandle {
     pub fn stop(self) {
         self.cancel.cancel();
+    }
+
+    pub fn devices(&self) -> MutexGuard<'_, Vec<Device>> {
+        self.devices.lock().unwrap()
     }
 
     pub async fn announce(&self) {
@@ -261,27 +266,6 @@ impl Discovery {
     pub fn take_events(&mut self) -> mpsc::Receiver<DiscoveryEvent> {
         self.events_rx.take().expect("events_rx already taken")
     }
-}
-
-#[derive(Clone)]
-struct Device {
-    id: u32,
-    alias: String,
-    fingerprint: String,
-    channels: HashMap<Channel, ChannelStatus>,
-}
-
-#[derive(Clone, Eq, Hash, PartialEq)]
-struct Channel {
-    ip: IpAddr,
-    scope_id: Option<u32>,
-    port: u16,
-}
-
-#[derive(Clone)]
-pub enum ChannelStatus {
-    Available,
-    NotReachable,
 }
 
 async fn serve_discovery_message(

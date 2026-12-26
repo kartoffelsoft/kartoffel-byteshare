@@ -1,39 +1,13 @@
+pub mod models;
 mod screens;
 
 use crate::app::Key;
 use crossterm::QueueableCommand;
 use crossterm::style::{Color, Print, Stylize};
+use models::device::DeviceViewData;
+use models::log::LogCategory;
 use screens::{DeviceList, DeviceListCommand, Screen};
 use std::io::{Stdout, Write, stdout};
-
-#[derive(Clone, Copy)]
-pub enum LogCategory {
-    Discovery,
-    Receive,
-    Send,
-}
-
-impl std::fmt::Display for LogCategory {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
-            LogCategory::Discovery => "D",
-            LogCategory::Receive => "R",
-            LogCategory::Send => "S",
-        };
-        write!(f, "{}", s)
-    }
-}
-
-impl LogCategory {
-    fn to_color_string(self) -> String {
-        let c = match self {
-            LogCategory::Discovery => Color::Cyan,
-            LogCategory::Receive => Color::Green,
-            LogCategory::Send => Color::Magenta,
-        };
-        self.to_string().with(c).to_string()
-    }
-}
 
 pub struct Ui {
     screen: Screen,
@@ -92,8 +66,8 @@ impl Ui {
         _ = self.stdout.flush();
     }
 
-    pub fn open_device_list(&mut self) {
-        match DeviceList::new() {
+    pub fn open_device_list(&mut self, items: Vec<DeviceViewData>) {
+        match DeviceList::new(items) {
             Ok(device_list) => {
                 self.screen = Screen::DeviceList(device_list);
             }

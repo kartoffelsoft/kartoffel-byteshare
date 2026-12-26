@@ -1,9 +1,12 @@
+use crate::app::ui::models::device::DeviceViewData;
 use crate::app::{Key, KeyCode};
 use crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
 use crossterm::{cursor, execute};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
-use ratatui::widgets::ListState;
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::text::Span;
+use ratatui::widgets::{ListState, Paragraph};
 use std::io::Stdout;
 
 pub enum DeviceListCommand {
@@ -13,20 +16,22 @@ pub enum DeviceListCommand {
 pub struct DeviceList {
     pub commands: Vec<DeviceListCommand>,
 
-    state: ListState,
+    items: Vec<DeviceViewData>,
+    list_state: ListState,
     terminal: Terminal<CrosstermBackend<Stdout>>,
 }
 
 impl DeviceList {
-    pub fn new() -> anyhow::Result<Self> {
+    pub fn new(items: Vec<DeviceViewData>) -> anyhow::Result<Self> {
         execute!(std::io::stdout(), EnterAlternateScreen, cursor::Hide)?;
 
         let mut device_list = Self {
             commands: Vec::new(),
-            state: ListState::default(),
+            items,
+            list_state: ListState::default(),
             terminal: Terminal::new(CrosstermBackend::new(std::io::stdout()))?,
         };
-        device_list.draw();
+        device_list.render();
         Ok(device_list)
     }
 
@@ -40,7 +45,15 @@ impl DeviceList {
         );
     }
 
-    pub fn draw(&mut self) {}
+    pub fn render(&mut self) {
+        let help = Span::raw(" ↑/↓: navigate  Enter: send  Esc: close");
+        let _ = self.terminal.draw(|frame| {
+            let areas: [Rect; 2] =
+                Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(frame.area());
+
+            frame.render_widget(Paragraph::new(help), areas[1]);
+        });
+    }
 
     pub fn on_key(&mut self, key: Key) {
         match key.code {
