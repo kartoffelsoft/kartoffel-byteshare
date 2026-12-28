@@ -9,9 +9,9 @@ use byteshare::http::server::{Server, ServerDescriptor, ServerEvent, ServerHandl
 use key::{Key, KeyCode};
 use keyboard::{Keyboard, KeyboardEvent};
 use std::ops::ControlFlow;
-use ui::Ui;
 use ui::models::device::DeviceViewData;
 use ui::models::log::LogCategory;
+use ui::{Ui, UiCommand};
 
 pub enum AppEvent {
     Discovery(DiscoveryEvent),
@@ -62,6 +62,17 @@ impl App {
     async fn handle_keyboard(&mut self, event: KeyboardEvent) {
         if self.ui.is_screen_active() {
             self.ui.on_key(event.key);
+            let commands = std::mem::take(&mut self.ui.commands);
+            for command in commands {
+                match command {
+                    UiCommand::FileShare { fingerprint } => {
+                        if let Some(device) = self.discovery.device_by_fingerprint(&fingerprint) {
+                            self.ui.open_file_picker(device.fingerprint, device.alias);
+                        }
+                    }
+                    UiCommand::ScreenShare { fingerprint } => {}
+                }
+            }
             return;
         }
 

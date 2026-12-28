@@ -1,7 +1,5 @@
 use crate::app::ui::models::device::DeviceViewData;
 use crate::app::{Key, KeyCode};
-use crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen};
-use crossterm::{cursor, execute};
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -26,8 +24,6 @@ pub struct DeviceList {
 
 impl DeviceList {
     pub fn new(devices: Vec<DeviceViewData>) -> anyhow::Result<Self> {
-        execute!(std::io::stdout(), EnterAlternateScreen, cursor::Hide)?;
-
         let mut device_list = Self {
             commands: Vec::new(),
             devices,
@@ -39,18 +35,23 @@ impl DeviceList {
             device_list.list_state.select(Some(0));
         }
 
-        device_list.render();
         Ok(device_list)
     }
 
-    pub fn delete(self) {
-        let _ = execute!(
-            std::io::stdout(),
-            Clear(ClearType::All),
-            cursor::MoveTo(0, 0),
-            LeaveAlternateScreen,
-            cursor::Show
-        );
+    pub fn on_key(&mut self, key: Key) {
+        match key.code {
+            KeyCode::Up => {}
+            KeyCode::Down => {}
+            KeyCode::Enter => {
+                if let Some(device) = self.current_device() {
+                    self.commands.push(DeviceListCommand::FileShare {
+                        fingerprint: device.fingerprint.clone(),
+                    })
+                }
+            }
+            KeyCode::Esc => self.commands.push(DeviceListCommand::Close),
+            _ => {}
+        }
     }
 
     pub fn render(&mut self) {
@@ -76,22 +77,6 @@ impl DeviceList {
             frame.render_stateful_widget(list, areas[0], &mut self.list_state);
             frame.render_widget(Paragraph::new(help), areas[1]);
         });
-    }
-
-    pub fn on_key(&mut self, key: Key) {
-        match key.code {
-            KeyCode::Up => {}
-            KeyCode::Down => {}
-            KeyCode::Enter => {
-                if let Some(device) = self.current_device() {
-                    self.commands.push(DeviceListCommand::FileShare {
-                        fingerprint: device.fingerprint.clone(),
-                    })
-                }
-            }
-            KeyCode::Esc => self.commands.push(DeviceListCommand::Close),
-            _ => {}
-        }
     }
 
     fn current_device(&self) -> Option<&DeviceViewData> {

@@ -111,6 +111,15 @@ impl DiscoveryHandle {
         }
     }
 
+    pub fn device_by_fingerprint(&self, fingerprint: &str) -> Option<Device> {
+        self.devices
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|device| device.fingerprint == fingerprint)
+            .cloned()
+    }
+
     pub async fn register_device(
         &self,
         ip: IpAddr,
