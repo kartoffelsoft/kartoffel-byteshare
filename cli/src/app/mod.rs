@@ -78,7 +78,11 @@ impl App {
                     .map(|device| DeviceViewData {
                         id: device.id,
                         alias: device.alias.clone(),
-                        ip_str: "".to_string(),
+                        ip_str: device
+                            .best_channels()
+                            .first()
+                            .map(|channel| channel.to_string())
+                            .unwrap_or_default(),
                         fingerprint: device.fingerprint.clone(),
                     })
                     .collect();

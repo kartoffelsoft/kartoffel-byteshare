@@ -40,6 +40,8 @@ impl Ui {
                                 _ => {}
                             }
                         }
+                        DeviceListCommand::FileShare { fingerprint } => {}
+                        _ => {}
                     }
                 }
             }
