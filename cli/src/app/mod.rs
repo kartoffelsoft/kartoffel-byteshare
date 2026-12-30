@@ -126,23 +126,26 @@ impl App {
 }
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
-    let mut storage = Storage::new()?;
+    let mut storage = Storage::default();
+    std::fs::create_dir_all(&storage.config_dir)?;
 
     if let Some(id) = args.id {
-        storage.id = id
+        storage.id = id;
     }
 
     if let Some(alias) = args.alias {
-        storage.alias = alias
+        storage.alias = alias;
     }
 
     if let Some(http_port) = args.http_port {
-        storage.http_port = http_port
+        storage.http_port = http_port;
     }
 
     if let Some(multicast_port) = args.multicast_port {
-        storage.multicast_port = multicast_port
+        storage.multicast_port = multicast_port;
     }
+
+    storage.load_credential();
 
     run_default(storage).await
 }
