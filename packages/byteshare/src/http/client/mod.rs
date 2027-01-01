@@ -11,7 +11,8 @@ pub struct Client {
 }
 
 impl Client {
-    pub fn new() -> Result<Self, ClientError> {
+    pub fn new(cert_pem: &str, key_pem: &str, fingerprint: &str) -> Result<Self, ClientError> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())

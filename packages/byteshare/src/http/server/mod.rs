@@ -43,6 +43,8 @@ impl ServerHandle {
 pub struct ServerDescriptor {
     pub alias: String,
     pub port: u16,
+    pub cert_pem: String,
+    pub key_pem: String,
     pub fingerprint: String,
 }
 
@@ -67,6 +69,8 @@ pub struct Server {
 
 impl Server {
     pub fn new(descriptor: ServerDescriptor) -> Self {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
         let (events_tx, events_rx) = mpsc::channel(16);
 
         Self {
@@ -81,6 +85,8 @@ impl Server {
     }
 
     pub async fn run(&mut self) -> anyhow::Result<()> {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+
         let ipv4_socket_addr = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), self.descriptor.port);
         let ipv4_listener = tokio::net::TcpListener::bind(ipv4_socket_addr).await?;
 

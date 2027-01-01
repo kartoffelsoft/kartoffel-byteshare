@@ -13,7 +13,7 @@ use ui::models::device::DeviceViewData;
 use ui::models::log::LogCategory;
 use ui::{Ui, UiCommand};
 
-pub enum AppEvent {
+enum AppEvent {
     Discovery(DiscoveryEvent),
     Keyboard(KeyboardEvent),
     Server(ServerEvent),
@@ -145,7 +145,7 @@ pub async fn run(args: Args) -> anyhow::Result<()> {
         storage.multicast_port = multicast_port;
     }
 
-    storage.load_credential();
+    let _ = storage.load_credential();
 
     run_default(storage).await
 }
@@ -154,6 +154,8 @@ async fn run_default(storage: Storage) -> anyhow::Result<()> {
     let mut server = Server::new(ServerDescriptor {
         alias: storage.alias.clone(),
         port: storage.http_port,
+        cert_pem: storage.cert_pem.clone(),
+        key_pem: storage.key_pem.clone(),
         fingerprint: storage.fingerprint.clone(),
     });
     server.run().await?;

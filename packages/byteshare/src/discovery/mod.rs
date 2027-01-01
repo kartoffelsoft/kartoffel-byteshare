@@ -31,6 +31,8 @@ pub struct DiscoveryDescriptor {
     pub group_v6: Option<Ipv6Addr>,
     pub http_port: u16,
     pub multicast_port: u16,
+    pub cert_pem: String,
+    pub key_pem: String,
     pub fingerprint: String,
 }
 
@@ -43,6 +45,8 @@ impl Default for DiscoveryDescriptor {
             group_v6: Some(DEFAULT_MULTICAST_GROUP_V6),
             http_port: DEFAULT_HTTP_PORT,
             multicast_port: DEFAULT_MULTICAST_PORT,
+            cert_pem: "".to_string(),
+            key_pem: "".to_string(),
             fingerprint: "0x0000000000".to_string(),
         }
     }
@@ -283,7 +287,11 @@ async fn serve_discovery_message(
     message: DiscoveryMessage,
     descriptor: Arc<DiscoveryDescriptor>,
 ) {
-    let client = match Client::new() {
+    let client = match Client::new(
+        &descriptor.cert_pem,
+        &descriptor.key_pem,
+        &message.fingerprint,
+    ) {
         Ok(client) => client,
         Err(err) => {
             tracing::error!("failed to create a client: {err}");
